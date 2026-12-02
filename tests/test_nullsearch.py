@@ -57,6 +57,25 @@ class Search(unittest.TestCase):
         cfgs, M, d = ns.clock_matrix(p, hours=(8, 9, 10, 11), holds=(1,), weekdays=(-1,), cost_bp=0.0)
         bag = ns.walk_forward_bag(M, d, ["2020-08-01"], k=1, min_obs=50); self.assertGreater(ns.annual_ir(bag), 1.0)
 
+    def test_ohlc_day_flip_keeps_ranges_and_day_structure(self):
+        p = rw(30, seed=3); b = pd.DataFrame(dict(close=p)); b["open"] = b.close.shift(1).fillna(b.close.iloc[0])
+        b["high"] = b[["open", "close"]].max(1) * 1.0003; b["low"] = b[["open", "close"]].min(1) * 0.9996; b["spread"] = 0.1
+        n = ns.sign_flip_days_ohlc(b, seed=0)
+        self.assertTrue((n.high >= n[["open", "close"]].max(1) - 1e-12).all() and (n.low <= n[["open", "close"]].min(1) + 1e-12).all())
+        np.testing.assert_allclose(np.log(n.high / n.low), np.log(b.high / b.low), rtol=1e-9)        # ranges kept
+        r0, r1 = np.diff(np.log(b.close)), np.diff(np.log(n.close)); mu = r0.mean()
+        ratio = (r1 - mu) / (r0 - mu); day = b.index[1:].normalize()
+        self.assertTrue(pd.Series(np.round(ratio, 6), index=day).groupby(level=0).nunique().max() == 1)   # one sign per day
+        self.assertTrue((n.spread == 0.1).all())
+
+    def test_eligible_bag_keeps_only_stable_configs(self):
+        days = pd.bdate_range("2015-01-01", "2020-12-31"); g = np.random.default_rng(0)
+        good = np.full(len(days), 0.002) + g.normal(0, 0.01, len(days)); bad = g.normal(0, 0.01, (30, len(days)))
+        bad[:, days < pd.Timestamp("2017-01-01")] -= 0.003                                        # every noise config loses in block 1
+        M = np.vstack([good, bad])
+        s, n = ns.walk_forward_eligible_bag(M, days, ["2019-01-01", "2020-01-01"], block_years=2, min_obs=100)
+        self.assertEqual(n, [1, 1]); np.testing.assert_allclose(s.to_numpy(), good[days >= pd.Timestamp("2019-01-01")])
+
 
 if __name__ == "__main__":
     unittest.main()

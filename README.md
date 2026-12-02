@@ -57,13 +57,19 @@ pbo = ns.pbo_cscv(perf_matrix, n_splits=16)                       # T x N matrix
 |---|---|
 | `sign_flip(prices, seed)` | Null path: same timestamps and absolute moves, drift kept, directions randomised |
 | `block_shuffle_days(prices, seed)` | Null for multi-day rules (keeps each day's shape) |
+| `sign_flip_days_ohlc(bars, seed)` | Null for intraday bar strategies: one sign per day on de-meaned returns; wicks, ranges and extra columns (spread) kept |
 | `clock_matrix(prices, hours, holds, weekdays, cost_bp)` | Daily net returns of every clock configuration |
 | `walk_forward_bag(matrix, days, cuts, k)` | Stitched out-of-sample returns of the in-sample top-k |
+| `walk_forward_eligible_bag(matrix, days, cuts, block_years)` | Stitched out-of-sample average of *every* config that was net positive in each training block (no ranking) |
 | `null_test(prices, cuts, n_null, ...)` | The full real-vs-null comparison |
 | `noise_hurdle(N, years)` | Best-of-N Sharpe from luck |
 | `deflated_sharpe(returns, n_trials)` | DSR probability + annual hurdle SR0 |
 | `probabilistic_sharpe(returns, sr_benchmark)` | PSR |
 | `pbo_cscv(perf, n_splits)` | Probability of backtest overfitting |
+
+## New in 0.2.0
+- **`sign_flip_days_ohlc`:** the earlier `sign_flip` randomises every bar, which also destroys intraday momentum and reversal, so a null search on it can be too easy to beat. The day-level flip keeps each day's structure and randomises only its direction. It also rebuilds open, high and low around the new close, so strategies that read wicks, ranges or a spread column can run on it unchanged.
+- **`walk_forward_eligible_bag`:** instead of the in-sample top-k, average every configuration that made money in each complete block (default 2 years) of its training window. In my own searches the top-ranked configurations transported worse than the eligible average, because ranking mostly sorts noise.
 
 ## Who this is for
 - **Systematic traders and prop-firm candidates:** before risking capital on a backtest winner.

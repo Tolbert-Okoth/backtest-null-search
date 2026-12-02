@@ -65,6 +65,25 @@ def walk_forward_bag(matrix: np.ndarray, days: pd.DatetimeIndex, cuts, k: int = 
     return pd.concat(out)
 
 
+def walk_forward_eligible_bag(matrix: np.ndarray, days: pd.DatetimeIndex, cuts, start=None, block_years: int = 2,
+                              min_obs: int = 100, counts: np.ndarray | None = None):
+    """Equal-weight out-of-sample returns of *every* configuration that was net positive in each complete
+    `block_years` block of its training window (and had >= `min_obs` observations), instead of the top-k.
+    Averaging the stable configurations ranks less noise than picking the best ones. Returns (stitched series,
+    number eligible per segment). `counts` (configs x days, e.g. trades per day) replaces the non-NaN count."""
+    cuts = [pd.Timestamp(c) for c in cuts]; start = pd.Timestamp(start) if start is not None else days[0]
+    M = np.where(np.isfinite(matrix), matrix, 0.0); obs = counts if counts is not None else np.isfinite(matrix).astype(np.int32)
+    out, n_elig = [], []
+    for i, cut in enumerate(cuts):
+        end = cuts[i + 1] if i + 1 < len(cuts) else days[-1] + pd.Timedelta(days=1)
+        ok = obs[:, days < cut].sum(1) >= min_obs; a = start
+        while a + pd.DateOffset(years=block_years) <= cut:
+            b = a + pd.DateOffset(years=block_years); w = (days >= a) & (days < b); ok &= M[:, w].sum(1) > 0; a = b
+        el = np.flatnonzero(ok); te = (days >= cut) & (days < end); n_elig.append(int(len(el)))
+        out.append(pd.Series(M[el][:, te].mean(0) if len(el) else np.zeros(te.sum()), index=days[te]))
+    return pd.concat(out), n_elig
+
+
 def annual_ir(daily) -> float:
     x = np.asarray(daily, float)
     return float(x.mean() / x.std() * np.sqrt(252)) if len(x) > 1 and x.std() > 0 else 0.0

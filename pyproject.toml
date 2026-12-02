@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nullsearch"
-version = "0.1.0"
+version = "0.2.0"
 description = "Judge a strategy search against what the same search finds in noise: sign-flip null paths, deflated Sharpe, PBO and a walk-forward clock search"
 readme = "README.md"
 license = {text = "MIT"}
